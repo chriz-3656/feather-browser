@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>WebPattern Hunter</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <span class="title">🔍 WebPattern Hunter</span>
+    <span id="statusBadge">🟢 Live</span>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-bar" id="statsBar">
+    <span>📊 <strong id="statTotal">0</strong></span>
+    <span>📄 <strong id="statFiles">0</strong></span>
+    <span>💾 <strong id="statStorage">0</strong></span>
+    <span>🚨 <strong id="statAlerts">0</strong></span>
+    <span>🔐 <strong id="statSecrets">0</strong></span>
+    <span>📦 <strong id="statSize">0 MB</strong></span>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <button id="clearBtn">🗑️ Clear</button>
+      <button id="exportBtn">📥 Export</button>
+      <button id="copyBtn">📋 Copy URL</button>
+      <button id="analyzeBtn">🔍 Analyze</button>
+      <button id="pauseBtn">⏸️ Pause</button>
+    </div>
+    <div class="toolbar-right">
+      <input type="text" id="filterInput" placeholder="🔍 Filter...">
+      <label><input type="checkbox" id="fileOnly"> 📄 Files</label>
+      <label><input type="checkbox" id="storageOnly"> 💾 Storage</label>
+      <label><input type="checkbox" id="alertOnly"> 🚨 Alerts</label>
+      <label><input type="checkbox" id="apiOnly"> 🔗 API</label>
+    </div>
+  </div>
+
+  <!-- Log Container -->
+  <div id="logContainer">
+    <div class="empty-state">🕵️‍♂️ Browse any site – I'll study patterns automatically.</div>
+  </div>
+
+  <!-- Details Panel -->
+  <div id="detailsPanel" class="details-panel hidden">
+    <div class="details-header">
+      <span>📋 Request Details</span>
+      <button id="closeDetails">✕</button>
+    </div>
+    <div id="detailsContent"></div>
+  </div>
+
+</div>
+<script src="panel.js"></script>
+</body>
+</html>

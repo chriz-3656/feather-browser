@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Feather Bridge Test</title>
+</head>
+<body>
+  <h1>Feather JS-Rust Bridge Fixture</h1>
+  <p id="status">Running bridge check...</p>
+  <script>
+    console.log("bridge fixture loaded");
+    console.warn("bridge fixture warn check");
+    if (window.feather && typeof window.feather.echo === "function") {
+      window.feather.echo("hello").then(function(result) {
+        console.log("echo result: " + result);
+        document.getElementById("status").textContent = "echo result: " + result;
+      });
+    } else {
+      console.error("window.feather.echo missing");
+    }
+  </script>
+</body>
+</html>
