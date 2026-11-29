@@ -128,6 +128,18 @@ pub enum UserEvent {
         url: String,
         reason: String,
     },
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    UriChanged {
+        window_id: WindowId,
+        tab_id: u64,
+        uri: String,
+    },
 }
 
 /// Permission request payload tagged with its owning browser window.
@@ -523,6 +535,17 @@ fn attach_linux_dialogs_popups_fullscreen(
         }
         false
     });
+
+    let proxy_uri = ctx_handles.proxy.clone();
+    gtk_wv.connect_uri_notify(move |view| {
+        if let Some(uri) = view.uri() {
+            let _ = proxy_uri.send_event(UserEvent::UriChanged {
+                window_id,
+                tab_id,
+                uri: uri.to_string(),
+            });
+        }
+    });
 }
 
 #[cfg(any(
@@ -769,4 +792,127 @@ pub fn load_app_icon() -> Option<tao::window::Icon> {
     let info = reader.next_frame(&mut buf).ok()?;
     let rgba = buf[..info.buffer_size()].to_vec();
     tao::window::Icon::from_rgba(rgba, info.width, info.height).ok()
+}
+
+/// Apply pixel-accurate bounds to a child `WebView` inside `container`.
+///
+/// On Linux `gtk::Fixed`, `wry::WebView::set_bounds` only allocates size without calling
+/// `Fixed::move_` or `set_size_request`, causing stacked views (like dedicated browser chrome
+/// above content tabs) to snap back or overlap on GTK relayout.
+pub fn set_webview_bounds(
+    container: &WebViewContainer,
+    wv: &wry::WebView,
+    bounds: wry::Rect,
+    scale_factor: f64,
+) {
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    {
+        use gtk::prelude::{FixedExt, WidgetExt};
+        use wry::WebViewExtUnix;
+
+        let pos = bounds.position.to_logical::<i32>(scale_factor);
+        let size = bounds.size.to_logical::<i32>(scale_factor);
+        let gtk_wv = wv.webview();
+        container.move_(&gtk_wv, pos.x, pos.y);
+        gtk_wv.set_size_request(size.width.max(1), size.height.max(1));
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    )))]
+    {
+        let _ = (container, scale_factor);
+    }
+    let _ = wv.set_bounds(bounds);
+}
+
+/// Halt any in-progress page navigation on `wv`.
+pub fn stop_os_loading(wv: &wry::WebView) {
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    {
+        use webkit2gtk::WebViewExt;
+        use wry::WebViewExtUnix;
+        wv.webview().stop_loading();
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    )))]
+    {
+        let _ = wv.evaluate_script("try{window.stop();}catch(_){}");
+    }
+}
+
+/// Find or highlight text matches inside `wv` using the native `WebKitGTK` find controller on Linux
+/// or `window.find` fallback elsewhere.
+pub fn find_in_webview(wv: &wry::WebView, query: &str, forward: bool, clear: bool) {
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    {
+        use webkit2gtk::{FindControllerExt, FindOptions, WebViewExt};
+        use wry::WebViewExtUnix;
+        if let Some(fc) = wv.webview().find_controller() {
+            if clear || query.is_empty() {
+                fc.search_finish();
+                return;
+            }
+            let same_query = fc.search_text().as_deref() == Some(query);
+            if same_query {
+                if forward {
+                    fc.search_next();
+                } else {
+                    fc.search_previous();
+                }
+            } else {
+                let mut opts = FindOptions::CASE_INSENSITIVE | FindOptions::WRAP_AROUND;
+                if !forward {
+                    opts |= FindOptions::BACKWARDS;
+                }
+                fc.search(query, opts.bits(), 1000);
+            }
+        }
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    )))]
+    {
+        if clear || query.is_empty() {
+            let _ = wv.evaluate_script(
+                "try{const s=window.getSelection&&window.getSelection();if(s)s.removeAllRanges();}catch(_){}",
+            );
+            return;
+        }
+        let q_json = serde_json::to_string(query).unwrap_or_else(|_| "\"\"".to_string());
+        let backwards = if forward { "false" } else { "true" };
+        let _ = wv.evaluate_script(&format!(
+            "try{{window.find({q_json},false,{backwards},true,false,false,false);}}catch(_){{}}"
+        ));
+    }
 }

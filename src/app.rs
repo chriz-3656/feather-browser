@@ -16,6 +16,7 @@ pub enum CloseResult {
 pub struct AppState<V = wry::WebView> {
     pub tabs: Vec<Tab<V>>,
     pub active_tab: usize,
+    pub closed_urls: Vec<String>,
     next_tab_id: u64,
 }
 
@@ -32,8 +33,26 @@ impl<V> AppState<V> {
         Self {
             tabs: Vec::new(),
             active_tab: 0,
+            closed_urls: Vec::new(),
             next_tab_id: 1,
         }
+    }
+
+    /// Record a non-blank closed tab URL for `Ctrl+Shift+T` restore (bounded to 25 entries).
+    pub fn push_closed_url(&mut self, url: &str) {
+        let trimmed = url.trim();
+        if trimmed.is_empty() || trimmed == "about:blank" {
+            return;
+        }
+        if self.closed_urls.len() >= 25 {
+            self.closed_urls.remove(0);
+        }
+        self.closed_urls.push(trimmed.to_string());
+    }
+
+    /// Pop the most recently closed tab URL, if any.
+    pub fn pop_closed_url(&mut self) -> Option<String> {
+        self.closed_urls.pop()
     }
 
     /// Allocate a monotonically increasing unique tab ID.
@@ -104,7 +123,8 @@ impl<V> AppState<V> {
             return CloseResult::NotFound;
         };
 
-        self.tabs.remove(pos);
+        let removed = self.tabs.remove(pos);
+        self.push_closed_url(&removed.url);
         if self.tabs.is_empty() {
             self.active_tab = 0;
             return CloseResult::ClosedLast;

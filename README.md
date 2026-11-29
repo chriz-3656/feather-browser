@@ -7,7 +7,7 @@
   </p>
   <p>
     <a href="CHANGELOG.md">Changelog</a> ·
-    <a href="RELEASE_NOTES.md">Release Notes (v0.2.0)</a> ·
+    <a href="RELEASE_NOTES.md">Release Notes (v0.3.0)</a> ·
     <a href="LICENSE">MIT License</a> ·
     <a href="#rush-video-mode">RUSH Video Mode</a> ·
     <a href="#private-window-anonymity">Private Tor &amp; DoH</a>
@@ -18,7 +18,7 @@
 
 ## Overview
 
-**Feather** renders web pages through the host OS webview engine (`WebKitGTK 4.1` on Linux, `WebView2` on Windows, `WKWebView` on macOS) and mounts a clean, theme-aware **Shadow DOM browser chrome** (tabs, omnibox, downloads, settings, bookmarks, history, Private badges, and PiP inspectors) without shipping a second Chromium runtime.
+**Feather** renders web pages through the host OS webview engine (`WebKitGTK 4.1` on Linux, `WebView2` on Windows, `WKWebView` on macOS) with an **isolated dedicated browser chrome WebView** stacked cleanly above content tabs (tab strip, omnibox, find bar, menu drawer, downloads, settings, bookmarks, history, Private badges) without injecting toolbars into websites or shipping a second Chromium runtime.
 
 ---
 
@@ -94,19 +94,22 @@
 | Shortcut | Action |
 | :--- | :--- |
 | `Ctrl+L` (`Cmd+L`) | Focus & select address bar |
-| `Ctrl+T` (`Cmd+T`) | Open new tab |
-| `Ctrl+W` (`Cmd+W`) | Close active tab |
+| `Ctrl+T` (`Cmd+T`) | Open new tab & focus address bar |
+| `Ctrl+Shift+T` (`Cmd+Shift+T`) | Reopen last closed tab |
+| `Ctrl+W` (`Cmd+W`) / Middle-Click | Close active / clicked tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Switch next / previous tab |
 | `Ctrl+1`..`Ctrl+9` (`Cmd+1`..`9`) | Jump directly to tab `1..9` |
+| `Ctrl+F` (`Cmd+F`) | Find in page |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset (`100%`) |
 | `Ctrl+N` (`Cmd+N`) | Open new normal window |
 | `Ctrl+Shift+N` (`Cmd+Shift+N`) | Open new Private Window (Tor / Proxy / DoH scoped) |
 | `Ctrl+Shift+V` | Open **RUSH Video Mode** picker (scan page & iframes) |
-| `Ctrl+Shift+H` | Toggle **WebPattern Hunter** live PiP HUD |
+| `Ctrl+Shift+H` | Open `feather://pattern-hunter` (**WebPattern Hunter**) |
 | `Ctrl+Shift+D` | Toggle Light / Dark mode |
 | `Ctrl+H` / `Ctrl+B` / `Ctrl+J` | Open History / Bookmarks / Downloads |
 | `Ctrl+D` (`Cmd+D`) | Toggle bookmark on current page |
 | `Ctrl+,` (`Cmd+,`) | Open `feather://settings` |
-| `F11` / `F5` / `F12` | Toggle Fullscreen / Reload / Open DevTools |
+| `F11` / `F5` / `Esc` / `F12` | Fullscreen / Reload / Stop Loading or Close Shelf / DevTools |
 | `Alt+Home` / `Alt+Left` / `Alt+Right` | Go Home / Back / Forward |
 | `Ctrl+Q` (`Cmd+Q`) | Quit Feather |
 
@@ -123,7 +126,7 @@ cargo test
 cargo clippy --release --target x86_64-pc-windows-gnu -- -D warnings
 cargo clippy --release --all-targets -- -D warnings -W clippy::pedantic
 
-# Release test suite (40 unit + 6 integration tests)
+# Release test suite (43 unit + 6 integration tests)
 cargo test --release
 
 # Build release artifacts + dist/SHA256SUMS

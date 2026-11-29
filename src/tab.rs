@@ -1062,12 +1062,254 @@ pub fn render_crash_recovery_html(url: &str, reason: &str) -> String {
     <h1>Page renderer stopped</h1>
     <p>WebKit stopped while displaying <code>{safe_url}</code> ({safe_reason}), which would otherwise show a blank screen.</p>
     <div class="actions">
-      <button class="primary" data-url="{raw_nav_url}" onclick="if (window.ipc && window.ipc.postMessage) window.ipc.postMessage(JSON.stringify({{ type: 'Navigate', value: this.dataset.url || '' }}));">Reload Page</button>
+      <button class="primary" data-url="{raw_nav_url}" onclick="if (window.ipc && window.ipc.postMessage) window.ipc.postMessage(JSON.stringify({{ type: 'Navigate', url: this.dataset.url || '' }}));">Reload Page</button>
       <button onclick="if (window.ipc && window.ipc.postMessage) window.ipc.postMessage(JSON.stringify({{ type: 'Back' }}));">Go Back</button>
     </div>
   </div>
 </body>
 </html>"#
+    )
+}
+
+fn render_collection_page_html(
+    page_title: &str,
+    subtitle: &str,
+    search_placeholder: &str,
+    items_json: &str,
+    theme: ThemeMode,
+    accent: &str,
+    is_history: bool,
+) -> String {
+    let is_dark = theme == ThemeMode::Dark;
+    let (bg, surface, border, text, muted, hover_bg) = if is_dark {
+        ("#141417", "#1e1e24", "#2e2e36", "#f4f4f5", "#a1a1aa", "#27272f")
+    } else {
+        ("#f6f7f9", "#ffffff", "#e4e4e7", "#18181b", "#71717a", "#f4f4f5")
+    };
+    let safe_accent = if accent.starts_with('#') { accent } else { "#10b981" };
+    let clear_btn = if is_history {
+        r#"<button id="clear-btn" class="danger-btn" title="Clear all history">Clear History</button>"#
+    } else {
+        ""
+    };
+    let remove_msg_type = if is_history { "RemoveHistoryUrl" } else { "RemoveBookmark" };
+
+    COLLECTION_PAGE_TEMPLATE
+        .replace("{{TITLE}}", page_title)
+        .replace("{{SUBTITLE}}", subtitle)
+        .replace("{{PLACEHOLDER}}", search_placeholder)
+        .replace("{{ITEMS_JSON}}", items_json)
+        .replace("{{BG}}", bg)
+        .replace("{{SURFACE}}", surface)
+        .replace("{{BORDER}}", border)
+        .replace("{{TEXT}}", text)
+        .replace("{{MUTED}}", muted)
+        .replace("{{HOVER}}", hover_bg)
+        .replace("{{ACCENT}}", safe_accent)
+        .replace("{{CLEAR_BTN}}", clear_btn)
+        .replace("{{REMOVE_MSG_TYPE}}", remove_msg_type)
+}
+
+const COLLECTION_PAGE_TEMPLATE: &str = r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{TITLE}}</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: {{BG}}; color: {{TEXT}}; min-height: 100vh;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 36px 24px 64px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .sub { color: {{MUTED}}; font-size: 13px; margin-top: 4px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 18px; }
+  #filter-input {
+    flex: 1; padding: 10px 14px; border-radius: 10px; border: 1px solid {{BORDER}};
+    background: {{SURFACE}}; color: {{TEXT}}; font-size: 14px; outline: none;
+  }
+  #filter-input:focus { border-color: {{ACCENT}}; }
+  .danger-btn {
+    padding: 9px 14px; border-radius: 10px; border: 1px solid {{BORDER}};
+    background: {{SURFACE}}; color: #ef4444; font-weight: 600; font-size: 13px; cursor: pointer;
+  }
+  .danger-btn:hover { background: {{HOVER}}; }
+  .list {
+    background: {{SURFACE}}; border: 1px solid {{BORDER}}; border-radius: 12px; overflow: hidden;
+  }
+  .row {
+    display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+    border-bottom: 1px solid {{BORDER}}; transition: background .12s;
+  }
+  .row:last-child { border-bottom: none; }
+  .row:hover { background: {{HOVER}}; }
+  .meta { flex: 1; min-width: 0; cursor: pointer; }
+  .title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .url { font-size: 12px; color: {{MUTED}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .ts { font-size: 12px; color: {{MUTED}}; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .del {
+    border: none; background: transparent; color: {{MUTED}}; cursor: pointer;
+    width: 28px; height: 28px; border-radius: 6px; font-size: 15px; flex-shrink: 0;
+  }
+  .del:hover { background: {{BORDER}}; color: #ef4444; }
+  .empty { padding: 48px 24px; text-align: center; color: {{MUTED}}; font-size: 14px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>{{TITLE}}</h1>
+        <div class="sub">{{SUBTITLE}}</div>
+      </div>
+      {{CLEAR_BTN}}
+    </div>
+    <div class="toolbar">
+      <input id="filter-input" type="search" placeholder="{{PLACEHOLDER}}" autofocus />
+    </div>
+    <div id="list" class="list"></div>
+  </div>
+<script>
+(() => {
+  const ITEMS = {{ITEMS_JSON}};
+  const listEl = document.getElementById("list");
+  const filterEl = document.getElementById("filter-input");
+  const clearBtn = document.getElementById("clear-btn");
+
+  function post(msg) {
+    if (window.ipc && typeof window.ipc.postMessage === "function") {
+      window.ipc.postMessage(JSON.stringify(msg));
+    }
+  }
+  function fmtTs(sec) {
+    if (!sec) return "";
+    try { return new Date(sec * 1000).toLocaleString(); } catch (_) { return ""; }
+  }
+  function render() {
+    const q = (filterEl.value || "").trim().toLowerCase();
+    const filtered = ITEMS.filter(it => !q || (it.title || "").toLowerCase().includes(q) || (it.url || "").toLowerCase().includes(q));
+    listEl.innerHTML = "";
+    if (!filtered.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = q ? "No matching items." : "Nothing here yet.";
+      listEl.appendChild(empty);
+      return;
+    }
+    filtered.forEach(it => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.onclick = () => post({ type: "Navigate", url: it.url });
+      const t = document.createElement("div");
+      t.className = "title";
+      t.textContent = it.title || it.url;
+      const u = document.createElement("div");
+      u.className = "url";
+      u.textContent = it.url;
+      meta.appendChild(t);
+      meta.appendChild(u);
+
+      const ts = document.createElement("div");
+      ts.className = "ts";
+      ts.textContent = fmtTs(it.ts);
+
+      const del = document.createElement("button");
+      del.className = "del";
+      del.title = "Remove";
+      del.textContent = "×";
+      del.onclick = (e) => {
+        e.stopPropagation();
+        post({ type: "{{REMOVE_MSG_TYPE}}", url: it.url });
+        const idx = ITEMS.indexOf(it);
+        if (idx >= 0) ITEMS.splice(idx, 1);
+        render();
+      };
+
+      row.appendChild(meta);
+      row.appendChild(ts);
+      row.appendChild(del);
+      listEl.appendChild(row);
+    });
+  }
+  filterEl.addEventListener("input", render);
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      post({ type: "ClearHistory" });
+      ITEMS.length = 0;
+      render();
+    };
+  }
+  render();
+})();
+</script>
+</body>
+</html>"#;
+
+/// Render the built-in `feather://history` management page.
+#[must_use]
+pub fn render_history_html(
+    entries: &[crate::history::HistoryEntry],
+    theme: ThemeMode,
+    accent: &str,
+) -> String {
+    let rows: Vec<serde_json::Value> = entries
+        .iter()
+        .rev()
+        .map(|e| {
+            serde_json::json!({
+                "url": e.url,
+                "title": if e.title.trim().is_empty() { e.url.as_str() } else { e.title.as_str() },
+                "ts": e.visited_at,
+            })
+        })
+        .collect();
+    let json = serde_json::to_string(&rows)
+        .unwrap_or_else(|_| "[]".to_string())
+        .replace("</", "<\\/");
+    render_collection_page_html(
+        "History",
+        "Pages you visited in normal windows (private windows are never recorded).",
+        "Search history by title or URL...",
+        &json,
+        theme,
+        accent,
+        true,
+    )
+}
+
+/// Render the built-in `feather://bookmarks` management page.
+#[must_use]
+pub fn render_bookmarks_html(
+    items: &[crate::bookmarks::Bookmark],
+    theme: ThemeMode,
+    accent: &str,
+) -> String {
+    let rows: Vec<serde_json::Value> = items
+        .iter()
+        .rev()
+        .map(|b| {
+            serde_json::json!({
+                "url": b.url,
+                "title": if b.title.trim().is_empty() { b.url.as_str() } else { b.title.as_str() },
+                "ts": b.added_at,
+            })
+        })
+        .collect();
+    let json = serde_json::to_string(&rows)
+        .unwrap_or_else(|_| "[]".to_string())
+        .replace("</", "<\\/");
+    render_collection_page_html(
+        "Bookmarks",
+        "Saved pages synced to your local profile.",
+        "Search bookmarks by title or URL...",
+        &json,
+        theme,
+        accent,
+        false,
     )
 }
 

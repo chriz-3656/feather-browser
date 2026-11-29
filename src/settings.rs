@@ -185,7 +185,7 @@ pub struct Settings {
     pub https_only: bool,
     #[serde(default)]
     pub block_animations: bool,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub block_heavy_animations: bool,
     #[serde(default)]
     pub private_network: PrivateNetworkConfig,
@@ -209,11 +209,11 @@ impl Default for Settings {
             wallpaper: "aurora".to_string(),
             permissions: PermissionsConfig::default(),
             site_permissions: std::collections::BTreeMap::new(),
-            webpattern_hunter_enabled: true,
+            webpattern_hunter_enabled: false,
             adblock_enabled: true,
             https_only: false,
             block_animations: false,
-            block_heavy_animations: true,
+            block_heavy_animations: false,
             private_network: PrivateNetworkConfig::default(),
             homepage: HomepageConfig::default(),
         }
@@ -1147,6 +1147,8 @@ mod tests {
         assert_eq!(s.wallpaper, "aurora");
         assert_eq!(s.permissions.camera, PermissionPolicy::Ask);
         assert!(!s.download_dir.as_os_str().is_empty());
+        assert!(!s.webpattern_hunter_enabled);
+        assert!(!s.block_heavy_animations);
     }
 
     #[test]

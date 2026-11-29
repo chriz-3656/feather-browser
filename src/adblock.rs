@@ -44,6 +44,20 @@ const AD_TRACKER_DOMAINS: &[&str] = &[
     "mc.yandex.ru",
     "tiktok.com/i18n/pixel",
     "sentry.io",
+    "popads.net",
+    "popcash.net",
+    "propellerads.com",
+    "adsterra.com",
+    "effectivegatecpm.com",
+    "onclickalgo.com",
+    "exoclick.com",
+    "trafficjunky.net",
+    "juicyads.com",
+    "mgid.com",
+    "revcontent.com",
+    "monetag.com",
+    "interlinecustomr.com",
+    "tsyndicate.com",
 ];
 
 /// Path fragments commonly used for ad/tracking scripts & pixels.

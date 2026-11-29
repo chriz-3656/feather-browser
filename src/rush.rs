@@ -201,8 +201,7 @@ const RUSH_PLAYER_JS: &str = r#"
       return m + ":" + String(s).padStart(2, "0");
     }
     function syncLayoutHeight() {
-      var mt = parseInt(window.getComputedStyle(b).marginTop || "0", 10) || 0;
-      b.style.height = mt > 0 ? ("calc(100vh - " + mt + "px)") : "100vh";
+      b.style.height = "100vh";
     }
     function syncUi() {
       syncLayoutHeight();

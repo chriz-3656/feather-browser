@@ -22,10 +22,16 @@ fn version_string() -> String {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args().any(|arg| arg == "--version" || arg == "-V") {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
         println!("{}", version_string());
         return Ok(());
     }
+    let start_incognito = args.iter().any(|arg| arg == "--private" || arg == "--incognito");
+    let initial_url = args
+        .iter()
+        .find(|arg| !arg.starts_with('-'))
+        .map(String::as_str);
 
     let filter = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_string());
     let max_level = match filter.to_ascii_lowercase().as_str() {
@@ -44,7 +50,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let loaded_settings = Settings::load_default();
 
     let mut manager = BrowserManager::new(proxy, loaded_settings);
-    manager.create_window(&event_loop, false, None)?;
+    manager.create_window(&event_loop, start_incognito, initial_url)?;
 
     let mut modifiers = tao::keyboard::ModifiersState::default();
 

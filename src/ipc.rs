@@ -11,7 +11,9 @@ pub enum InboundMessage {
     Back,
     Forward,
     Reload,
+    StopLoading,
     NewTab,
+    ReopenClosedTab,
     NewWindow,
     NewPrivateWindow,
     RotatePrivateIp,
@@ -22,6 +24,15 @@ pub enum InboundMessage {
     PrevTab,
     JumpTab(usize),
     ToggleFullscreen,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    OpenFind,
+    FocusAddressBar,
+    FindQuery { query: String, forward: bool },
+    FindClose,
+    ToggleAdblock,
+    ChromeHeight(u32),
     OpenHistory,
     ClearHistory,
     RemoveHistoryUrl(String),
@@ -123,7 +134,9 @@ impl Serialize for InboundMessage {
             Self::Back => serialize_type_only(serializer, "Back"),
             Self::Forward => serialize_type_only(serializer, "Forward"),
             Self::Reload => serialize_type_only(serializer, "Reload"),
+            Self::StopLoading => serialize_type_only(serializer, "StopLoading"),
             Self::NewTab => serialize_type_only(serializer, "NewTab"),
+            Self::ReopenClosedTab => serialize_type_only(serializer, "ReopenClosedTab"),
             Self::NewWindow => serialize_type_only(serializer, "NewWindow"),
             Self::NewPrivateWindow => serialize_type_only(serializer, "NewPrivateWindow"),
             Self::RotatePrivateIp => serialize_type_only(serializer, "RotatePrivateIp"),
@@ -136,6 +149,21 @@ impl Serialize for InboundMessage {
             Self::PrevTab => serialize_type_only(serializer, "PrevTab"),
             Self::JumpTab(index) => serialize_type_with(serializer, "JumpTab", "index", index),
             Self::ToggleFullscreen => serialize_type_only(serializer, "ToggleFullscreen"),
+            Self::ZoomIn => serialize_type_only(serializer, "ZoomIn"),
+            Self::ZoomOut => serialize_type_only(serializer, "ZoomOut"),
+            Self::ZoomReset => serialize_type_only(serializer, "ZoomReset"),
+            Self::OpenFind => serialize_type_only(serializer, "OpenFind"),
+            Self::FocusAddressBar => serialize_type_only(serializer, "FocusAddressBar"),
+            Self::FindQuery { query, forward } => {
+                let mut map = serializer.serialize_map(Some(3))?;
+                map.serialize_entry("type", "FindQuery")?;
+                map.serialize_entry("query", query)?;
+                map.serialize_entry("forward", forward)?;
+                map.end()
+            }
+            Self::FindClose => serialize_type_only(serializer, "FindClose"),
+            Self::ToggleAdblock => serialize_type_only(serializer, "ToggleAdblock"),
+            Self::ChromeHeight(h) => serialize_type_with(serializer, "ChromeHeight", "height", h),
             Self::OpenHistory => serialize_type_only(serializer, "OpenHistory"),
             Self::ClearHistory => serialize_type_only(serializer, "ClearHistory"),
             Self::RemoveHistoryUrl(u) => {
@@ -287,6 +315,8 @@ struct InboundFields {
     msg_type: Option<String>,
     url: Option<String>,
     query: Option<String>,
+    forward: Option<bool>,
+    height: Option<u32>,
     data: Option<String>,
     id: Option<u64>,
     request_id: Option<u64>,
@@ -330,7 +360,9 @@ fn build_inbound_from_fields<E: de::Error>(f: InboundFields) -> Result<InboundMe
         "Back" | "back" => Ok(InboundMessage::Back),
         "Forward" | "forward" => Ok(InboundMessage::Forward),
         "Reload" | "reload" => Ok(InboundMessage::Reload),
+        "StopLoading" | "stop_loading" => Ok(InboundMessage::StopLoading),
         "NewTab" | "new_tab" => Ok(InboundMessage::NewTab),
+        "ReopenClosedTab" | "reopen_closed_tab" => Ok(InboundMessage::ReopenClosedTab),
         "NewWindow" | "new_window" => Ok(InboundMessage::NewWindow),
         "NewPrivateWindow" | "new_private_window" => Ok(InboundMessage::NewPrivateWindow),
         "RotatePrivateIp" | "rotate_private_ip" => Ok(InboundMessage::RotatePrivateIp),
@@ -349,6 +381,20 @@ fn build_inbound_from_fields<E: de::Error>(f: InboundFields) -> Result<InboundMe
             Ok(InboundMessage::JumpTab(f.index.ok_or_else(|| de::Error::missing_field("index"))?))
         }
         "ToggleFullscreen" | "toggle_fullscreen" => Ok(InboundMessage::ToggleFullscreen),
+        "ZoomIn" | "zoom_in" => Ok(InboundMessage::ZoomIn),
+        "ZoomOut" | "zoom_out" => Ok(InboundMessage::ZoomOut),
+        "ZoomReset" | "zoom_reset" => Ok(InboundMessage::ZoomReset),
+        "OpenFind" | "open_find" => Ok(InboundMessage::OpenFind),
+        "FocusAddressBar" | "focus_address_bar" => Ok(InboundMessage::FocusAddressBar),
+        "FindQuery" | "find_query" => Ok(InboundMessage::FindQuery {
+            query: f.query.unwrap_or_default(),
+            forward: f.forward.unwrap_or(true),
+        }),
+        "FindClose" | "find_close" => Ok(InboundMessage::FindClose),
+        "ToggleAdblock" | "toggle_adblock" => Ok(InboundMessage::ToggleAdblock),
+        "ChromeHeight" | "chrome_height" => Ok(InboundMessage::ChromeHeight(
+            f.height.ok_or_else(|| de::Error::missing_field("height"))?,
+        )),
         "OpenHistory" | "open_history" => Ok(InboundMessage::OpenHistory),
         "ClearHistory" | "clear_history" => Ok(InboundMessage::ClearHistory),
         "RemoveHistoryUrl" | "remove_history_url" => Ok(InboundMessage::RemoveHistoryUrl(
@@ -478,7 +524,9 @@ const KNOWN_INBOUND_VARIANTS: &[&str] = &[
     "Back",
     "Forward",
     "Reload",
+    "StopLoading",
     "NewTab",
+    "ReopenClosedTab",
     "NewWindow",
     "NewPrivateWindow",
     "RotatePrivateIp",
@@ -489,6 +537,15 @@ const KNOWN_INBOUND_VARIANTS: &[&str] = &[
     "PrevTab",
     "JumpTab",
     "ToggleFullscreen",
+    "ZoomIn",
+    "ZoomOut",
+    "ZoomReset",
+    "OpenFind",
+    "FocusAddressBar",
+    "FindQuery",
+    "FindClose",
+    "ToggleAdblock",
+    "ChromeHeight",
     "OpenHistory",
     "ClearHistory",
     "RemoveHistoryUrl",
@@ -555,6 +612,8 @@ impl<'de> Deserialize<'de> for InboundMessage {
                         }
                         "url" => fields.url = Some(map.next_value()?),
                         "query" => fields.query = Some(map.next_value()?),
+                        "forward" => fields.forward = Some(map.next_value()?),
+                        "height" => fields.height = Some(map.next_value()?),
                         "data" => fields.data = Some(map.next_value()?),
                         "id" => fields.id = Some(map.next_value()?),
                         "request_id" => fields.request_id = Some(map.next_value()?),
@@ -948,7 +1007,7 @@ const BRIDGE_INIT_SCRIPT: &str = r##"(function() {
   };
 
   if (typeof window.__featherExtEnabled === "undefined") {
-    window.__featherExtEnabled = true;
+    window.__featherExtEnabled = false;
   }
   if (typeof window.__featherAdblockEnabled === "undefined") {
     window.__featherAdblockEnabled = true;
@@ -998,7 +1057,7 @@ const BRIDGE_INIT_SCRIPT: &str = r##"(function() {
       } catch (_) {}
     });
     document.querySelectorAll("div, section, img, svg, span").forEach(function(el) {
-      if (el.id === "feather-chrome" || (el.closest && el.closest("#feather-chrome"))) return;
+      if (el.id === "feather-page-overlay" || (el.closest && el.closest("#feather-page-overlay"))) return;
       try {
         var cs = window.getComputedStyle(el);
         if (cs && cs.animationIterationCount === "infinite") {
@@ -1212,11 +1271,11 @@ const BRIDGE_INIT_SCRIPT: &str = r##"(function() {
       st.id = "__feather-rush-style";
       st.textContent = [
         "html.feather-rush-active, body.feather-rush-active { overflow: hidden !important; background: #000 !important; }",
-        "body.feather-rush-active > :not(.feather-rush-keep):not(#feather-chrome):not(#feather-rush-hud) { display: none !important; }",
-        ".feather-rush-keep > :not(.feather-rush-keep):not(#feather-chrome):not(#feather-rush-hud) { display: none !important; }",
+        "body.feather-rush-active > :not(.feather-rush-keep):not(#feather-page-overlay):not(#feather-rush-hud) { display: none !important; }",
+        ".feather-rush-keep > :not(.feather-rush-keep):not(#feather-page-overlay):not(#feather-rush-hud) { display: none !important; }",
         "video[data-rush-target='1'] { position: fixed !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important; z-index: 2147483640 !important; background: #000 !important; object-fit: contain !important; display: block !important; }",
         "iframe[data-rush-frame='1'] { position: fixed !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important; border: none !important; z-index: 2147483640 !important; display: block !important; }",
-        "#feather-rush-hud { position: fixed; top: 108px; right: 16px; z-index: 2147483646; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: rgba(18,18,23,0.92); color: #f4f4f5; border: 1px solid #3f3f46; box-shadow: 0 8px 24px rgba(0,0,0,0.45); font: 600 12px/1 -apple-system, BlinkMacSystemFont, sans-serif; }",
+        "#feather-rush-hud { position: fixed; top: 16px; right: 16px; z-index: 2147483646; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: rgba(18,18,23,0.92); color: #f4f4f5; border: 1px solid #3f3f46; box-shadow: 0 8px 24px rgba(0,0,0,0.45); font: 600 12px/1 -apple-system, BlinkMacSystemFont, sans-serif; }",
         "#feather-rush-hud button { height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid #3f3f46; background: #27272a; color: #f4f4f5; font-size: 11.5px; font-weight: 600; cursor: pointer; }",
         "#feather-rush-hud button.exit { background: #10b981; border-color: #10b981; color: #052e16; }"
       ].join("\n");
@@ -1226,8 +1285,8 @@ const BRIDGE_INIT_SCRIPT: &str = r##"(function() {
 
   function rushStripNonEssential() {
     document.querySelectorAll("img, picture, aside, footer, nav, [role='complementary']").forEach(function(n) {
-      if (!n || n.id === "feather-chrome" || n.id === "feather-rush-hud") return;
-      if (n.closest && (n.closest("#feather-chrome") || n.closest("#feather-rush-hud"))) return;
+      if (!n || n.id === "feather-page-overlay" || n.id === "feather-rush-hud") return;
+      if (n.closest && (n.closest("#feather-page-overlay") || n.closest("#feather-rush-hud"))) return;
       if (n.classList && n.classList.contains("feather-rush-keep")) return;
       if (n.querySelector && n.querySelector(".feather-rush-keep, [data-rush-target='1'], [data-rush-frame='1']")) return;
       try { n.remove(); } catch (_) {}
@@ -1469,6 +1528,45 @@ const BRIDGE_INIT_SCRIPT: &str = r##"(function() {
       rushActiveTarget = null;
       rushClearFocusHere();
     };
+
+    window.addEventListener("keydown", function(e) {
+      if (e.defaultPrevented) return;
+      var mod = e.ctrlKey || e.metaKey;
+      if (e.key === "F5") { e.preventDefault(); sendIpc({ type: "Reload" }); return; }
+      if (e.key === "F11") { e.preventDefault(); sendIpc({ type: "ToggleFullscreen" }); return; }
+      if (e.key === "F12") { e.preventDefault(); sendIpc({ type: "OpenDevtools" }); return; }
+      if (e.altKey && !mod) {
+        if (e.key === "ArrowLeft") { e.preventDefault(); sendIpc({ type: "Back" }); return; }
+        if (e.key === "ArrowRight") { e.preventDefault(); sendIpc({ type: "Forward" }); return; }
+        if (e.key === "Home") { e.preventDefault(); sendIpc({ type: "GoHome" }); return; }
+      }
+      if (!mod || e.altKey) return;
+      var k = (e.key || "").toLowerCase();
+      if (e.shiftKey) {
+        if (k === "t") { e.preventDefault(); sendIpc({ type: "ReopenClosedTab" }); }
+        else if (k === "n") { e.preventDefault(); sendIpc({ type: "NewPrivateWindow" }); }
+        else if (k === "d") { e.preventDefault(); sendIpc({ type: "ToggleTheme" }); }
+        else if (k === "h") { e.preventDefault(); sendIpc({ type: "OpenExtension" }); }
+        else if (k === "v") { e.preventDefault(); sendIpc({ type: "RushScan" }); }
+        else if (k === "i") { e.preventDefault(); sendIpc({ type: "OpenDevtools" }); }
+        return;
+      }
+      if (k === "t") { e.preventDefault(); sendIpc({ type: "NewTab" }); }
+      else if (k === "w") { e.preventDefault(); sendIpc({ type: "CloseTab", id: 0 }); }
+      else if (k === "n") { e.preventDefault(); sendIpc({ type: "NewWindow" }); }
+      else if (k === "l") { e.preventDefault(); sendIpc({ type: "FocusAddressBar" }); }
+      else if (k === "f") { e.preventDefault(); sendIpc({ type: "OpenFind" }); }
+      else if (k === "d") { e.preventDefault(); sendIpc({ type: "ToggleBookmark" }); }
+      else if (k === "h") { e.preventDefault(); sendIpc({ type: "OpenHistory" }); }
+      else if (k === "b") { e.preventDefault(); sendIpc({ type: "OpenBookmarks" }); }
+      else if (k === "j") { e.preventDefault(); sendIpc({ type: "OpenDownloads" }); }
+      else if (k === ",") { e.preventDefault(); sendIpc({ type: "OpenSettings" }); }
+      else if (k === "r") { e.preventDefault(); sendIpc({ type: "Reload" }); }
+      else if (k === "=" || k === "+") { e.preventDefault(); sendIpc({ type: "ZoomIn" }); }
+      else if (k === "-") { e.preventDefault(); sendIpc({ type: "ZoomOut" }); }
+      else if (k === "0") { e.preventDefault(); sendIpc({ type: "ZoomReset" }); }
+      else if (k === "q") { e.preventDefault(); sendIpc({ type: "Quit" }); }
+    }, true);
   }
 })();"##;
 
@@ -1477,13 +1575,16 @@ mod tests {
     use super::*;
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn inbound_round_trip_all_variants() {
         let cases = vec![
             InboundMessage::Navigate("https://example.com/".to_string()),
             InboundMessage::Back,
             InboundMessage::Forward,
             InboundMessage::Reload,
+            InboundMessage::StopLoading,
             InboundMessage::NewTab,
+            InboundMessage::ReopenClosedTab,
             InboundMessage::NewWindow,
             InboundMessage::NewPrivateWindow,
             InboundMessage::RotatePrivateIp,
@@ -1494,6 +1595,18 @@ mod tests {
             InboundMessage::PrevTab,
             InboundMessage::JumpTab(2),
             InboundMessage::ToggleFullscreen,
+            InboundMessage::ZoomIn,
+            InboundMessage::ZoomOut,
+            InboundMessage::ZoomReset,
+            InboundMessage::OpenFind,
+            InboundMessage::FocusAddressBar,
+            InboundMessage::FindQuery {
+                query: "feather".to_string(),
+                forward: false,
+            },
+            InboundMessage::FindClose,
+            InboundMessage::ToggleAdblock,
+            InboundMessage::ChromeHeight(128),
             InboundMessage::OpenHistory,
             InboundMessage::ClearHistory,
             InboundMessage::RemoveHistoryUrl("https://example.com/old".to_string()),
